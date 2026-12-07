@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pharmarag"
+version = "0.1.0"
+description = "Offline pharmacist knowledge base: cited RAG + drug graph + medical calculators + local LLM (Ollama) + local speech-to-text"
+requires-python = ">=3.10"
+dependencies = []  # core runs on the Python standard library only
+
+[project.optional-dependencies]
+speech = ["faster-whisper>=1.0"]
+thai = ["pythainlp>=5.0"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+pharmarag = "pharmarag.__main__:main"
+
+[tool.setuptools]
+packages = ["pharmarag"]
+
+[tool.setuptools.package-data]
+pharmarag = ["static/*.html", "demo/*.jsonl"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

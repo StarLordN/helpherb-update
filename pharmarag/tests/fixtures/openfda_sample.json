@@ -1,0 +1,35 @@
+{
+  "meta": {"note": "SYNTHETIC test data in openFDA drug label format. Not real labels."},
+  "results": [
+    {
+      "id": "test-warf-old", "set_id": "00000000-test-0000-0000-000000000001", "effective_time": "20190101",
+      "openfda": {"generic_name": ["WARFARIN SODIUM"], "brand_name": ["TESTWARF"], "substance_name": ["WARFARIN SODIUM"],
+                  "product_type": ["HUMAN PRESCRIPTION DRUG"], "pharm_class_epc": ["Vitamin K Antagonist [EPC]"]},
+      "drug_interactions": ["OLD VERSION synthetic text."]
+    },
+    {
+      "id": "test-warf-new", "set_id": "00000000-test-0000-0000-000000000001", "effective_time": "20240101",
+      "openfda": {"generic_name": ["WARFARIN SODIUM"], "brand_name": ["TESTWARF"], "substance_name": ["WARFARIN SODIUM"],
+                  "product_type": ["HUMAN PRESCRIPTION DRUG"], "pharm_class_epc": ["Vitamin K Antagonist [EPC]"]},
+      "indications_and_usage": ["Synthetic text: prophylaxis and treatment of venous thrombosis."],
+      "drug_interactions": ["Synthetic text: concomitant use with a Nonsteroidal Anti-inflammatory Drug increases bleeding risk."]
+    },
+    {
+      "id": "test-ibu", "set_id": "00000000-test-0000-0000-000000000002", "effective_time": "20230101",
+      "openfda": {"generic_name": ["IBUPROFEN"], "brand_name": ["Pain Relief"], "substance_name": ["IBUPROFEN"],
+                  "product_type": ["HUMAN OTC DRUG"], "pharm_class_epc": ["Nonsteroidal Anti-inflammatory Drug [EPC]"]},
+      "warnings": ["Synthetic text: stomach bleeding warning. Pain Relief of minor aches."]
+    },
+    {
+      "id": "test-nap", "set_id": "00000000-test-0000-0000-000000000003", "effective_time": "20230101",
+      "openfda": {"generic_name": ["NAPROXEN"], "substance_name": ["NAPROXEN"],
+                  "product_type": ["HUMAN PRESCRIPTION DRUG"], "pharm_class_epc": ["Nonsteroidal Anti-inflammatory Drug [EPC]"]},
+      "dosage_and_administration": ["Synthetic text: use the lowest effective dose for the shortest duration."]
+    },
+    {
+      "id": "test-bad", "effective_time": "20230101",
+      "openfda": {"generic_name": ["NO SET ID"]},
+      "warnings": ["Synthetic text."]
+    }
+  ]
+}
