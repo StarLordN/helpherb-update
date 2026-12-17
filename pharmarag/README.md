@@ -38,6 +38,14 @@ python -m pharmarag serve         # เปิด http://127.0.0.1:8765
 2. `ollama pull medgemma2:e4b-q4_K_M` (รุ่น E4B แบบ 4-bit ประมาณ 6.6 GB ตามหน้า Ollama library)
 3. `python -m pharmarag serve --llm` (เปลี่ยนรุ่นได้ด้วย `--model` หรือ env `PHARMARAG_MODEL`)
 
+**โหมดคิด (thinking) ปิดไว้เป็นค่าเริ่มต้น** เปิดได้ด้วย `--think on|low|medium|high|max`
+- งานของระบบนี้คือสรุปข้อความจากแหล่งข้อมูลพร้อมเลขอ้างอิง ไม่ใช่การแก้โจทย์ จึงไม่จำเป็นต้องคิดยาว และตอบเร็วกว่ามาก
+- งานตรวจสอบอิสระ (arXiv:2612.12130) พบว่าเมื่อเปิดโหมดคิด MedGemma 2 วนซ้ำไม่จบถ้าตั้ง temperature ต่ำมาก
+  และถ้าให้งบโทเคนคิดต่ำกว่าราว 6,000 จะได้คะแนนแย่กว่าโมเดลพื้นฐาน
+- เมื่อเปิดโหมดคิด โปรแกรมจึงไม่บังคับ temperature (ใช้ค่าของโมเดล) และเพิ่มงบเป็น `num_ctx` 16384 / `num_predict` 12288
+  (model card ระบุงบ 8,192–16,384 โทเคนเมื่อเปิดโหมดคิด) ซึ่งช้าลงมากบนเครื่องที่ไม่มี GPU
+- ถ้าโมเดลใช้โทเคนหมดกับการคิดจนไม่ได้ตอบ โปรแกรมจะไม่เอาข้อความที่คิดมาแสดงเป็นคำตอบ (เพราะไม่ได้ตรวจกับแหล่งข้อมูล) แต่จะขึ้นคำเตือนแทน
+
 ### เปิดใช้การถอดเสียง
 
 ```bash
@@ -74,11 +82,26 @@ python -m pharmarag ingest-jsonl my_formulary.jsonl
 `serve` เปิด HTTP API ในเครื่อง โปรแกรม .NET เรียกได้ด้วย `HttpClient`
 - `POST /api/ask` `{"question": "...", "use_llm": true}` → คำตอบ + แหล่งข้อมูล + คำเตือน
 - `POST /api/calc` `{"name": "crcl_cockcroft_gault", "inputs": {...}}`
-- `GET /api/calculators`, `GET /api/status`, `POST /api/transcribe` (ไฟล์เสียง)
+- `GET /api/calculators`, `GET /api/status`, `POST /api/transcribe` (ไฟล์เสียง, `Content-Type: audio/*`)
+
+### ความปลอดภัยของหน้าเว็บในเครื่อง
+
+หน้าเว็บนี้รันบนเครื่องเท่านั้น (`127.0.0.1`) ไม่มี URL สาธารณะ จึงยังไม่ได้ส่งสแกนภายนอก ส่วนที่ทำไว้:
+- ไม่มี script/style แบบ inline และส่ง `Content-Security-Policy` แบบเข้ม (`script-src 'self'`, ไม่มี `unsafe-inline`/`unsafe-eval`, `frame-ancestors 'none'`)
+- `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
+  `Permissions-Policy` (อนุญาตไมโครโฟนเฉพาะหน้านี้), `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`
+- กันเว็บอื่นยิงคำขอเข้ามาที่เครื่อง: ปฏิเสธ `Origin` ที่ไม่ใช่หน้านี้, ปฏิเสธ `Host` อื่นเมื่อผูกกับ 127.0.0.1 (กัน DNS rebinding),
+  รับ JSON เฉพาะ `Content-Type: application/json` (ฟอร์ม HTML ของเว็บอื่นส่งแบบนี้ไม่ได้)
+- ข้อความจากผู้ใช้และจากแหล่งข้อมูลถูก escape ก่อนแสดงทุกจุด; SQL ใช้ parameter binding; ไม่มีคุกกี้หรือความลับใด ๆ
+- ยังไม่มี HTTPS/HSTS เพราะเป็น `http://127.0.0.1` ในเครื่อง ถ้าจะเปิดให้เครื่องอื่นในเครือข่ายใช้ (`--host 0.0.0.0`)
+  ควรวางหลัง reverse proxy ที่มี HTTPS และระบบล็อกอิน เพราะตัวโปรแกรมไม่มีระบบยืนยันตัวตน
 
 ## ข้อจำกัดที่ควรรู้
 
-- MedGemma 2 เป็นโมเดลสำหรับนักพัฒนา Google ระบุว่ายังไม่ใช่ระดับใช้ทางคลินิก ต้อง validate กับงานของเราเองก่อน
+- MedGemma 2 เป็นโมเดลสำหรับนักพัฒนา model card ของ Google ระบุว่าผลลัพธ์ไม่ควรใช้ตัดสินการวินิจฉัย การรักษา
+  หรือการคำนวณทางคลินิกโดยไม่ผ่านการ validate และรุ่น quantized (เช่น q4_K_M) อาจทำงานต่างจากรุ่นต้นฉบับ BF16
+- คะแนน benchmark ที่ประกาศ (เช่น MedQA) เป็นข้อสอบปรนัยภาษาอังกฤษ ยังไม่มีผลประเมินภาษาไทย
+  และงานตรวจสอบอิสระชี้ว่าคะแนนเปลี่ยนมากตามวิธีตั้งค่า จึงต้องวัดกับคำถามภาษาไทยของเราเอง
 - RAG/Graph RAG ไม่ได้ทำให้โมเดล "ฉลาดขึ้น" แต่บังคับให้ตอบจากเอกสารและตรวจสอบย้อนกลับได้
   ความแม่นยำต้องวัดด้วยชุดคำถามทดสอบที่เภสัชกรเฉลยไว้
 - เส้นในกราฟหมายถึง "แหล่งข้อมูลกล่าวถึงยาสองตัวนี้ในหัวข้อเตือน/ปฏิกิริยา" ไม่ได้บอกระดับความรุนแรง ต้องอ่านข้อความหลักฐานเสมอ
@@ -89,5 +112,12 @@ python -m pharmarag ingest-jsonl my_formulary.jsonl
 ```bash
 pip install pytest && python -m pytest -q
 ```
-43 tests ครอบคลุม: ค่าเครื่องคำนวณเทียบการคำนวณมือ, การปฏิเสธข้อมูลที่ไม่มีแหล่งที่มา, การนำเข้า openFDA,
-การสร้างกราฟ, การค้นภาษาไทย/อังกฤษ, การเรียก tool และการตรวจอ้างอิงกับ Ollama จำลอง, API ของหน้าเว็บ
+56 tests ครอบคลุม: ค่าเครื่องคำนวณเทียบการคำนวณมือ, การปฏิเสธข้อมูลที่ไม่มีแหล่งที่มา, การนำเข้า openFDA,
+การสร้างกราฟ, การค้นภาษาไทย/อังกฤษ, การเรียก tool การส่ง thinking กลับ และการตรวจอ้างอิงกับ Ollama จำลอง,
+API ของหน้าเว็บ และ header/การกันคำขอข้ามเว็บ
+
+แหล่งอ้างอิงของการตั้งค่าโมเดล:
+- MedGemma 2 model card: <https://developers.google.com/health-ai-developer-foundations/medgemma/model-card>
+- คู่มือ LiteRT-LM สำหรับ MedGemma 2: <https://developers.google.com/edge/litert-lm/models/medgemma-2>
+- How robust are MedGemma 2's medical gains? (arXiv:2612.12130): <https://arxiv.org/abs/2612.12130>
+- Ollama tool calling: <https://docs.ollama.com/capabilities/tool-calling>

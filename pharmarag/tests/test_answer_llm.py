@@ -3,7 +3,7 @@ import pytest
 from pharmarag.answer import NOT_FOUND, SYSTEM_PROMPT, answer, check_grounding
 from pharmarag.llm import OllamaClient
 
-from .fake_ollama import FakeOllama
+from .fake_ollama import FakeOllama  # noqa: F401  (also used directly below)
 
 
 @pytest.fixture()
@@ -86,3 +86,64 @@ def test_check_grounding_rules():
     assert check_grounding(f"{NOT_FOUND} เรื่องนี้", 0, False) == []
     assert check_grounding("BMI 22.9", 0, True) == []                 # calculator result, no source text needed
     assert len(check_grounding("ข้อความ [0][3]", 2, False)) == 1
+
+
+# ---- thinking mode and the tool-call round trip (Ollama docs; MedGemma 2 audit arXiv:2612.12130) ----
+
+def test_thinking_is_off_by_default_with_low_temperature(demo_store, fake):
+    f, llm = fake([{"role": "assistant", "content": "ข้อมูล [1]"}])
+    answer("aspirin warning", demo_store, llm)
+    req = f.requests[0]
+    assert req["think"] is False
+    assert req["options"]["temperature"] == 0.1 and req["options"]["num_ctx"] == 8192
+
+
+def test_thinking_mode_keeps_model_sampling_and_large_budget(demo_store, fake):
+    f = FakeOllama([{"role": "assistant", "content": "ข้อมูล [1]", "thinking": "..."}])
+    try:
+        llm = OllamaClient(f.url, think="high", timeout=10)
+        answer("aspirin warning", demo_store, llm)
+        req = f.requests[0]
+        assert req["think"] == "high"
+        assert "temperature" not in req["options"]          # greedy decoding + thinking loops
+        assert req["options"]["num_ctx"] >= 16384 and req["options"]["num_predict"] >= 8192
+    finally:
+        f.close()
+
+
+def test_assistant_turn_with_thinking_is_passed_back_unchanged(demo_store, fake):
+    turn = {"role": "assistant", "content": "", "thinking": "ต้องคำนวณ BMI ก่อน",
+            "tool_calls": [{"function": {"name": "bmi", "arguments": {"weight_kg": 70, "height_cm": 175}}}]}
+    f, llm = fake([turn, {"role": "assistant", "content": "BMI 22.9 (bmi)"}])
+    answer("aspirin", demo_store, llm)
+    sent = f.requests[1]["messages"]
+    assert sent[-2] == turn                                   # thinking and tool_calls kept as received
+    assert sent[-1]["role"] == "tool" and sent[-1]["tool_name"] == "bmi"
+
+
+def test_answer_left_only_in_thinking_is_not_shown(demo_store, fake):
+    _, llm = fake([{"role": "assistant", "content": "", "thinking": "Aspirin is safe with everything"}])
+    a = answer("aspirin warning", demo_store, llm)
+    assert a.text == NOT_FOUND and "safe" not in a.text
+    assert any("think" in w for w in a.warnings)
+
+
+def test_server_rejecting_think_field_is_retried_without_it(demo_store, fake):
+    f, llm = fake([{"__status": 400, "error": "think value \"false\" is not supported for this model"},
+                   {"role": "assistant", "content": "ข้อมูล [1]"}])
+    a = answer("aspirin warning", demo_store, llm)
+    assert a.mode == "llm" and a.grounded
+    assert "think" in f.requests[0] and "think" not in f.requests[1]
+
+
+def test_other_server_errors_fall_back_to_sources(demo_store, fake):
+    _, llm = fake([{"__status": 404, "error": "model 'medgemma2:e4b-q4_K_M' not found"}])
+    a = answer("aspirin warning", demo_store, llm)
+    assert a.mode == "extractive" and any("not found" in w for w in a.warnings)
+
+
+def test_think_setting_is_validated():
+    from pharmarag.llm import parse_think
+    assert parse_think("off") is False and parse_think("on") is True and parse_think("medium") == "medium"
+    with pytest.raises(ValueError):
+        parse_think("turbo")

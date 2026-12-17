@@ -133,7 +133,8 @@ def answer(question: str, store: Store, llm: OllamaClient | None = None, k: int 
             calls = msg.get("tool_calls") or []
             if not calls:
                 break
-            messages.append({"role": "assistant", "content": msg.get("content", ""), "tool_calls": calls})
+            # Pass the assistant turn back exactly as received, thinking included (Ollama tool-calling docs).
+            messages.append({"role": "assistant", **msg})
             for call in calls:
                 out = _run_tool(call)
                 tool_log.append(out)
@@ -151,8 +152,11 @@ def answer(question: str, store: Store, llm: OllamaClient | None = None, k: int 
     note = None
     if exhausted:
         note = f"โมเดลเรียกเครื่องมือเกิน {MAX_TOOL_ROUNDS} รอบ จึงหยุด"
+    elif not text and (msg.get("thinking") or "").strip():
+        # never show the model's reasoning as if it were the answer: it is not checked against sources
+        note = "โมเดลใช้โทเคนหมดกับการคิดและไม่ได้ให้คำตอบ ลองปิดโหมดคิด (--think off) หรือเพิ่ม num_predict"
     elif not text:
-        note = "โมเดลไม่ได้ให้คำตอบ (อาจใช้โทเคนหมดกับการคิด ลองเพิ่ม num_predict)"
+        note = "โมเดลไม่ได้ให้คำตอบ"
     if not text:
         text = NOT_FOUND
     warnings = check_grounding(text, len(sources), bool(tool_log))

@@ -21,7 +21,7 @@ pharmarag = "pharmarag.__main__:main"
 packages = ["pharmarag"]
 
 [tool.setuptools.package-data]
-pharmarag = ["static/*.html", "demo/*.jsonl"]
+pharmarag = ["static/*.html", "static/*.js", "static/*.css", "demo/*.jsonl"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

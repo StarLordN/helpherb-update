@@ -30,6 +30,14 @@ class FakeOllama:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 fake.requests.append(body)
                 msg = fake.replies.pop(0) if fake.replies else {"role": "assistant", "content": ""}
+                if "__status" in msg:  # scripted HTTP error, e.g. {"__status": 400, "error": "..."}
+                    b = json.dumps({"error": msg["error"]}).encode()
+                    self.send_response(msg["__status"])
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(b)))
+                    self.end_headers()
+                    self.wfile.write(b)
+                    return
                 self._json({"model": body["model"], "message": msg, "done": True})
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), H)

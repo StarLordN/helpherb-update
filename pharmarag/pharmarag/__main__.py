@@ -11,7 +11,7 @@ from importlib import resources
 from . import calculators
 from .answer import answer
 from .ingest import ingest_jsonl, ingest_openfda_labels
-from .llm import DEFAULT_MODEL, DEFAULT_URL, OllamaClient
+from .llm import DEFAULT_MODEL, DEFAULT_THINK, DEFAULT_URL, THINK_LEVELS, OllamaClient
 from .store import Store
 
 DEFAULT_DB = os.environ.get("PHARMARAG_DB", "pharmarag.db")
@@ -59,6 +59,8 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--llm", action="store_true", help="answer with MedGemma 2 via Ollama")
         p.add_argument("--model", default=DEFAULT_MODEL)
         p.add_argument("--ollama-url", default=DEFAULT_URL)
+        p.add_argument("--think", default=DEFAULT_THINK, choices=THINK_LEVELS,
+                       help="MedGemma thinking mode (default off: faster, and avoids loops seen with low temperature)")
 
     p = sub.add_parser("calc", help="run a calculator: calc NAME key=value ...")
     p.add_argument("name", nargs="?")
@@ -113,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     elif a.cmd == "stats":
         _print(store.stats())
     elif a.cmd == "ask":
-        llm = OllamaClient(a.ollama_url, a.model) if a.llm else None
+        llm = OllamaClient(a.ollama_url, a.model, think=a.think) if a.llm else None
         res = answer(a.question, store, llm)
         if a.json:
             _print(res.as_dict())
@@ -130,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
                 print("เครื่องมือ:", json.dumps(t, ensure_ascii=False))
     elif a.cmd == "serve":
         from .web import App, make_server
-        llm = OllamaClient(a.ollama_url, a.model) if a.llm else None
+        llm = OllamaClient(a.ollama_url, a.model, think=a.think) if a.llm else None
         srv = make_server(App(store, llm, whisper_model=a.whisper_model), a.host, a.port)
         print(f"pharmarag: http://{a.host}:{srv.server_port}  (Ctrl+C to stop)")
         try:
